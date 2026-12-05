@@ -119,10 +119,15 @@
                     <span>Riwayat Transaksi</span>
                 </a>
 
-                <a class="nav-link {{ request()->routeIs('stok-menipis.*') ? 'active' : '' }}"
+               <a class="nav-link d-flex justify-content-between align-items-center {{ request()->routeIs('stok-menipis.*') ? 'active' : '' }}"
                    href="{{ Route::has('stok-menipis.index') ? route('stok-menipis.index') : '#' }}">
-                    <i class="bi bi-exclamation-triangle"></i>
-                    <span>Stok Menipis</span>
+                    <span class="d-flex align-items-center gap-2">
+                        <i class="bi bi-exclamation-triangle"></i>
+                        <span>Stok Menipis</span>
+                    </span>
+                    @if (($jumlahStokMenipisSidebar ?? 0) > 0)
+                        <span class="badge rounded-pill bg-danger">{{ $jumlahStokMenipisSidebar }}</span>
+                    @endif
                 </a>
 
                 <div class="sidebar-heading mt-2">Tahap Lanjutan</div>

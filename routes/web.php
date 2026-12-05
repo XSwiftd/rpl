@@ -4,6 +4,8 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\KategoriController;
 use App\Http\Controllers\ProdukController;
+use App\Http\Controllers\StokMenipisController;
+use App\Http\Controllers\TransaksiController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -32,4 +34,13 @@ Route::middleware('pemilik.toko')->group(function () {
 
     Route::resource('produk', ProdukController::class)
         ->parameters(['produk' => 'produk']);
+
+    // STR-004: Transaksi Penjualan (Anggota 3 - Evan)
+    Route::get('/transaksi', [TransaksiController::class, 'index'])->name('transaksi.index');
+    Route::get('/transaksi/buat', [TransaksiController::class, 'create'])->name('transaksi.create');
+    Route::post('/transaksi', [TransaksiController::class, 'store'])->name('transaksi.store');
+    Route::get('/transaksi/{transaksi}', [TransaksiController::class, 'show'])->name('transaksi.show');
+
+    // STR-006: Peringatan Stok Menipis (Anggota 1 - Dhio)
+    Route::get('/stok-menipis', [StokMenipisController::class, 'index'])->name('stok-menipis.index');
 });
