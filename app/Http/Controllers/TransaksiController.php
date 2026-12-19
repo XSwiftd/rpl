@@ -18,18 +18,53 @@ class TransaksiController extends Controller
     /**
      * Menampilkan daftar riwayat transaksi milik toko yang sedang login.
      */
-    public function index()
+    public function index(Request $request)
     {
         $idToko = Auth::user()->id_toko;
+        $search = $request->input('search');
+        $paymentMethod = $request->input('payment_method');
+        $date = $request->input('date');
 
-        $transaksiList = Transaksi::with(['pelanggan', 'utang'])
+        $baseQuery = Transaksi::with(['pelanggan', 'utang'])
             ->withCount('detailTransaksi')
             ->milikToko($idToko)
+            ->when($search, function ($query, $search) {
+                $query->where(function ($subQuery) use ($search) {
+                    $identitas = ltrim((string) $search, '#');
+                    $subQuery->where('id_transaksi', 'like', "%{$identitas}%")
+                        ->orWhereHas('pelanggan', function ($pelangganQuery) use ($search) {
+                            $pelangganQuery->where('nama_pelanggan', 'like', "%{$search}%");
+                        });
+                });
+            })
+            ->when($paymentMethod, function ($query, $paymentMethod) {
+                $query->where('metode_pembayaran', $paymentMethod);
+            })
+            ->when($date, function ($query, $date) {
+                $query->whereDate('tanggal_transaksi', $date);
+            });
+
+        $totalTransactions = (clone $baseQuery)->count();
+        $totalRevenue = (float) (clone $baseQuery)->sum('total_bayar');
+        $totalDebtRevenue = (float) (clone $baseQuery)
+            ->where('metode_pembayaran', 'Utang')
+            ->sum('total_bayar');
+
+        $transaksiList = $baseQuery
             ->orderByDesc('tanggal_transaksi')
             ->orderByDesc('id_transaksi')
-            ->paginate(10);
+            ->paginate(10)
+            ->withQueryString();
 
-        return view('transaksi.index', compact('transaksiList'));
+        return view('transaksi.index', compact(
+            'transaksiList',
+            'search',
+            'paymentMethod',
+            'date',
+            'totalTransactions',
+            'totalRevenue',
+            'totalDebtRevenue'
+        ));
     }
 
     /**

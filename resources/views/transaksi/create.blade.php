@@ -1,403 +1,543 @@
 @extends('layouts.app')
 
-@section('title', 'Transaksi Penjualan')
-@section('page_title', 'Kasir / Transaksi Penjualan Baru')
+@section('title', 'Transaksi Baru')
+@section('page-title', 'Kasir — Transaksi Penjualan Baru')
 
 @section('content')
+    <div class="mb-3">
+        <a href="{{ route('transaksi.index') }}" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-arrow-left me-1"></i> Kembali ke Riwayat Transaksi
+        </a>
+    </div>
+
     @if ($produkList->isEmpty())
-        <div class="alert alert-warning shadow-sm">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i>
-            Belum ada produk dengan stok tersedia di toko Anda. Silakan tambahkan produk atau perbarui stok di menu
-            <a href="{{ route('produk.index') }}" class="alert-link">Produk</a> terlebih dahulu.
+        <div class="alert alert-warning border-0 shadow-sm rounded-4 mb-4">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <div>
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>
+                    <strong>Belum ada produk tersedia.</strong> Tambahkan produk dan isi stok terlebih dahulu sebelum melakukan transaksi kasir.
+                </div>
+                <a href="{{ route('produk.index') }}" class="btn btn-sm btn-warning fw-semibold">
+                    <i class="bi bi-box-seam me-1"></i> Kelola Produk
+                </a>
+            </div>
         </div>
-    @else
-        <form action="{{ route('transaksi.store') }}" method="POST" id="formTransaksi">
-            @csrf
+    @endif
 
-            <div class="row g-4">
-                <!-- Kolom Kiri: Keranjang Item Belanja -->
-                <div class="col-12 col-lg-8">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                            <div>
-                                <h6 class="fw-bold mb-0">Keranjang Transaksi</h6>
-                                <small class="text-muted">Pilih satu atau lebih produk beserta jumlah pembeliannya</small>
-                            </div>
-                            <button type="button" class="btn btn-success btn-sm" id="btnTambahBaris">
-                                <i class="bi bi-plus-circle me-1"></i>Tambah Item
-                            </button>
+    @php
+        // Error untuk field yang sudah punya pesan langsung di bawah input tidak perlu diulang di ringkasan atas.
+        $inlineErrorKeys = ['uang_dibayar', 'id_pelanggan', 'nama_pelanggan_baru'];
+        $summaryErrors = collect($errors->getBag('default')->messages())
+            ->except($inlineErrorKeys)
+            ->flatten()
+            ->all();
+    @endphp
+
+    @if (count($summaryErrors) > 0)
+        <div class="alert alert-danger border-0 shadow-sm rounded-4 mb-4">
+            <div class="fw-semibold mb-1"><i class="bi bi-exclamation-circle-fill me-1"></i> Periksa kembali input transaksi Anda:</div>
+            <ul class="mb-0 small">
+                @foreach ($summaryErrors as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    @php
+        $oldItems = old('items', [
+            ['id_produk' => '', 'jumlah' => 1],
+        ]);
+        $initialMethod = old('metode_pembayaran', 'Tunai');
+        $tipePelanggan = old('tipe_pelanggan', 'lama');
+    @endphp
+
+    <form method="POST" action="{{ route('transaksi.store') }}" id="posForm" novalidate>
+        @csrf
+
+        <div class="row g-4">
+            {{-- Kolom Kiri: Keranjang Belanja Multi-Item --}}
+            <div class="col-12 col-lg-8">
+                <div class="card border-0 shadow-sm rounded-4">
+                    <div class="card-header bg-white border-bottom py-3 px-4 d-flex justify-content-between align-items-center">
+                        <div>
+                            <h2 class="h6 fw-bold text-dark mb-0">Daftar Barang Dibeli</h2>
+                            <small class="text-muted">Pilih produk dan jumlah pembelian; stok akan otomatis berkurang saat disimpan.</small>
                         </div>
+                        <button type="button" class="btn btn-outline-primary btn-sm fw-semibold" id="addItemBtn" {{ $produkList->isEmpty() ? 'disabled' : '' }}>
+                            <i class="bi bi-plus-lg me-1"></i> Tambah Barang
+                        </button>
+                    </div>
 
-                        <div class="card-body">
-                            <div class="table-responsive">
-                                <table class="table table-bordered align-middle mb-0" id="tabelKeranjang">
-                                    <thead>
-                                        <tr>
-                                            <th style="min-width: 220px;">Produk</th>
-                                            <th class="text-end" style="width: 135px;">Harga Satuan</th>
-                                            <th style="width: 115px;">Jumlah</th>
-                                            <th class="text-end" style="width: 145px;">Subtotal</th>
-                                            <th class="text-center" style="width: 65px;">Hapus</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="keranjangBody">
-                                        @php($oldItems = old('items', [['id_produk' => '', 'jumlah' => 1]]))
-                                        @foreach ($oldItems as $idx => $item)
-                                            <tr class="baris-item">
-                                                <td>
-                                                    <select name="items[{{ $idx }}][id_produk]"
-                                                            class="form-select pilih-produk"
-                                                            required>
-                                                        <option value="" data-harga="0" data-stok="0" data-satuan="">
-                                                            -- Pilih Produk --
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table align-middle mb-0" id="itemsTable">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th class="ps-4" style="width: 42%;">Produk</th>
+                                        <th class="text-end" style="width: 18%;">Harga Jual</th>
+                                        <th class="text-center" style="width: 17%;">Jumlah</th>
+                                        <th class="text-end" style="width: 18%;">Subtotal</th>
+                                        <th class="text-center pe-3" style="width: 5%;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="itemsBody">
+                                    @foreach ($oldItems as $rowIndex => $oldItem)
+                                        <tr class="item-row">
+                                            <td class="ps-4">
+                                                <select
+                                                    class="form-select form-select-sm product-select @error("items.{$rowIndex}.id_produk") is-invalid @enderror"
+                                                    name="items[{{ $rowIndex }}][id_produk]"
+                                                    required
+                                                >
+                                                    <option value="">-- Pilih Produk --</option>
+                                                    @foreach ($produkList as $produk)
+                                                        <option
+                                                            value="{{ $produk->id_produk }}"
+                                                            data-price="{{ (float) $produk->harga_jual }}"
+                                                            data-stock="{{ (int) $produk->stok_saat_ini }}"
+                                                            data-unit="{{ $produk->satuan }}"
+                                                            {{ (string) ($oldItem['id_produk'] ?? '') === (string) $produk->id_produk ? 'selected' : '' }}
+                                                        >
+                                                            {{ $produk->nama_produk }} (Stok: {{ $produk->stok_saat_ini }} {{ $produk->satuan }})
                                                         </option>
-                                                        @foreach ($produkList as $produk)
-                                                            <option value="{{ $produk->id_produk }}"
-                                                                    data-harga="{{ (float) $produk->harga_jual }}"
-                                                                    data-stok="{{ (int) $produk->stok_saat_ini }}"
-                                                                    data-satuan="{{ $produk->satuan }}"
-                                                                    {{ (string) ($item['id_produk'] ?? '') === (string) $produk->id_produk ? 'selected' : '' }}>
-                                                                {{ $produk->nama_produk }} (Stok: {{ $produk->stok_saat_ini }} {{ $produk->satuan }})
-                                                            </option>
-                                                        @endforeach
-                                                    </select>
-                                                    <small class="text-muted info-stok d-block mt-1"></small>
-                                                </td>
-                                                <td class="text-end fw-semibold teks-harga-satuan">Rp 0</td>
-                                                <td>
-                                                    <input type="number"
-                                                           name="items[{{ $idx }}][jumlah]"
-                                                           class="form-control input-jumlah"
-                                                           min="1"
-                                                           value="{{ $item['jumlah'] ?? 1 }}"
-                                                           required>
-                                                </td>
-                                                <td class="text-end fw-bold text-success teks-subtotal">Rp 0</td>
-                                                <td class="text-center">
-                                                    <button type="button"
-                                                            class="btn btn-outline-danger btn-sm btn-hapus-baris"
-                                                            title="Hapus baris">
-                                                        <i class="bi bi-trash"></i>
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
+                                                    @endforeach
+                                                </select>
+                                                <small class="text-muted stock-hint d-block mt-1"></small>
+                                            </td>
+                                            <td class="text-end small text-muted unit-price-display">Rp 0</td>
+                                            <td>
+                                                <div class="input-group input-group-sm">
+                                                    <input
+                                                        type="number"
+                                                        class="form-control text-center qty-input @error("items.{$rowIndex}.jumlah") is-invalid @enderror"
+                                                        name="items[{{ $rowIndex }}][jumlah]"
+                                                        value="{{ $oldItem['jumlah'] ?? 1 }}"
+                                                        min="1"
+                                                        step="1"
+                                                        required
+                                                    >
+                                                    <span class="input-group-text unit-label">pcs</span>
+                                                </div>
+                                            </td>
+                                            <td class="text-end fw-semibold text-dark subtotal-display">Rp 0</td>
+                                            <td class="text-center pe-3">
+                                                <button type="button" class="btn btn-outline-danger btn-sm remove-row-btn" title="Hapus Baris">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    @endforeach
+                                </tbody>
+                            </table>
                         </div>
                     </div>
-                </div>
 
-                <!-- Kolom Kanan: Ringkasan & Pembayaran -->
-                <div class="col-12 col-lg-4">
-                    <div class="card border-0 shadow-sm">
-                        <div class="card-header bg-white py-3">
-                            <h6 class="fw-bold mb-0">Ringkasan &amp; Pembayaran</h6>
-                        </div>
-
-                        <div class="card-body">
-                            <div class="d-flex justify-content-between align-items-center bg-light p-3 rounded-3 mb-3">
-                                <span class="fw-semibold text-dark">Total Pembayaran</span>
-                                <span class="fs-4 fw-bold text-success" id="teksTotalBayar">Rp 0</span>
-                            </div>
-
-                            <div class="mb-3">
-                                <label for="metode_pembayaran" class="form-label fw-semibold">
-                                    Metode Pembayaran <span class="text-danger">*</span>
-                                </label>
-                                @php($metodeDipilih = old('metode_pembayaran', 'Tunai'))
-                                <select name="metode_pembayaran" id="metode_pembayaran" class="form-select" required>
-                                    <option value="Tunai" {{ $metodeDipilih === 'Tunai' ? 'selected' : '' }}>Tunai</option>
-                                    <option value="Utang" {{ $metodeDipilih === 'Utang' ? 'selected' : '' }}>Utang (Bon)</option>
-                                </select>
-                            </div>
-
-                            <!-- Bagian Pembayaran Tunai -->
-                            <div id="panelTunai">
-                                <div class="mb-3">
-                                    <label for="uang_dibayar" class="form-label fw-semibold">
-                                        Nominal Uang Dibayarkan (Rp) <span class="text-danger">*</span>
-                                    </label>
-                                    <input type="number"
-                                           step="0.01"
-                                           min="0"
-                                           name="uang_dibayar"
-                                           id="uang_dibayar"
-                                           class="form-control"
-                                           value="{{ old('uang_dibayar', 0) }}"
-                                           placeholder="Masukkan uang diterima">
-                                </div>
-
-                                <div class="d-flex justify-content-between align-items-center border-top pt-2 mb-3">
-                                    <span class="text-muted fw-semibold">Kembalian</span>
-                                    <span class="fs-5 fw-bold text-primary" id="teksKembalian">Rp 0</span>
-                                </div>
-                            </div>
-
-                            <!-- Bagian Pembayaran Utang / Bon -->
-                            <div id="panelUtai" class="d-none">
-                                @php($tipePelanggan = old('tipe_pelanggan', 'lama'))
-                                <div class="mb-3">
-                                    <label class="form-label fw-semibold d-block">Data Pelanggan</label>
-                                    <div class="form-check form-check-inline">
-                                        <input class="form-check-input tipe-pelanggan"
-                                               type="radio"
-                                               name="tipe_pelanggan"
-                                               id="tipeLama"
-                                               value="lama"
-                                               {{ $tipePelanggan === 'lama' ? 'checked' : '' }}>
-                                        <label class="form-check-label" for="tipeLama">Pelanggan Terdaftar</label>
-                                    </div>
-                                    <div class="form-check form-check-inline">
-                                        <input class="form-check-input tipe-pelanggan"
-                                               type="radio"
-                                               name="tipe_pelanggan"
-                                               id="tipeBaru"
-                                               value="baru"
-                                               {{ $tipePelanggan === 'baru' ? 'checked' : '' }}>
-                                        <label class="form-check-label" for="tipeBaru">Pelanggan Baru</label>
-                                    </div>
-                                </div>
-
-                                <div id="boxPelangganLama" class="mb-3">
-                                    <label for="id_pelanggan" class="form-label fw-semibold">
-                                        Pilih Pelanggan <span class="text-danger">*</span>
-                                    </label>
-                                    <select name="id_pelanggan" id="id_pelanggan" class="form-select">
-                                        <option value="">-- Pilih Pelanggan --</option>
-                                        @foreach ($pelangganList as $pelanggan)
-                                            <option value="{{ $pelanggan->id_pelanggan }}"
-                                                {{ (string) old('id_pelanggan') === (string) $pelanggan->id_pelanggan ? 'selected' : '' }}>
-                                                {{ $pelanggan->nama_pelanggan }}
-                                                @if ($pelanggan->nomor_telepon)
-                                                    ({{ $pelanggan->nomor_telepon }})
-                                                @endif
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
-
-                                <div id="boxPelangganBaru" class="d-none border rounded-3 p-3 bg-light mb-3">
-                                    <div class="mb-2">
-                                        <label for="nama_pelanggan_baru" class="form-label fw-semibold small mb-1">
-                                            Nama Pelanggan Baru <span class="text-danger">*</span>
-                                        </label>
-                                        <input type="text"
-                                               name="nama_pelanggan_baru"
-                                               id="nama_pelanggan_baru"
-                                               class="form-control form-control-sm"
-                                               value="{{ old('nama_pelanggan_baru') }}"
-                                               placeholder="Contoh: Bu Siti">
-                                    </div>
-                                    <div class="mb-2">
-                                        <label for="nomor_telepon_baru" class="form-label fw-semibold small mb-1">
-                                            Nomor Telepon / HP
-                                        </label>
-                                        <input type="text"
-                                               name="nomor_telepon_baru"
-                                               id="nomor_telepon_baru"
-                                               class="form-control form-control-sm"
-                                               value="{{ old('nomor_telepon_baru') }}"
-                                               placeholder="Opsional">
-                                    </div>
-                                    <div>
-                                        <label for="alamat_baru" class="form-label fw-semibold small mb-1">
-                                            Alamat
-                                        </label>
-                                        <textarea name="alamat_baru"
-                                                  id="alamat_baru"
-                                                  rows="2"
-                                                  class="form-control form-control-sm"
-                                                  placeholder="Opsional">{{ old('alamat_baru') }}</textarea>
-                                    </div>
-                                </div>
-
-                                <div class="alert alert-info py-2 small mb-3">
-                                    <i class="bi bi-info-circle me-1"></i>
-                                    Transaksi utang akan tercatat dengan status <strong>Belum Lunas</strong>.
-                                </div>
-                            </div>
-
-                            <div class="d-grid gap-2">
-                                <button type="submit" class="btn btn-success fw-semibold py-2">
-                                    <i class="bi bi-check2-circle me-1"></i>Simpan Transaksi
-                                </button>
-                                <a href="{{ route('transaksi.index') }}" class="btn btn-outline-secondary btn-sm">
-                                    Lihat Riwayat Transaksi
-                                </a>
-                            </div>
+                    <div class="card-footer bg-light border-top py-3 px-4 d-flex justify-content-between align-items-center">
+                        <span class="text-muted small">Total Item: <strong id="totalItemsCount">0</strong> jenis</span>
+                        <div class="text-end">
+                            <small class="text-muted d-block">TOTAL BELANJA</small>
+                            <span class="fs-4 fw-bold text-primary" id="grandTotalTop">Rp 0</span>
                         </div>
                     </div>
                 </div>
             </div>
-        </form>
-    @endif
+
+            {{-- Kolom Kanan: Ringkasan Pembayaran & Identitas Pelanggan --}}
+            <div class="col-12 col-lg-4">
+                <div class="card border-0 shadow-sm rounded-4">
+                    <div class="card-header bg-white border-bottom py-3 px-4">
+                        <h2 class="h6 fw-bold text-dark mb-0">Pembayaran &amp; Pelanggan</h2>
+                    </div>
+
+                    <div class="card-body p-4">
+                        <div class="bg-primary-subtle border border-primary-subtle rounded-4 p-3 text-center mb-4">
+                            <small class="text-primary fw-semibold d-block">TOTAL TAGIHAN</small>
+                            <div class="fs-2 fw-bold text-primary" id="grandTotalCard">Rp 0</div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small d-block">Metode Pembayaran <span class="text-danger">*</span></label>
+                            <div class="btn-group w-100" role="group">
+                                <input
+                                    type="radio"
+                                    class="btn-check"
+                                    name="metode_pembayaran"
+                                    id="methodCash"
+                                    value="Tunai"
+                                    {{ $initialMethod === 'Tunai' ? 'checked' : '' }}
+                                >
+                                <label class="btn btn-outline-success fw-semibold" for="methodCash">
+                                    <i class="bi bi-cash-coin me-1"></i> Tunai
+                                </label>
+
+                                <input
+                                    type="radio"
+                                    class="btn-check"
+                                    name="metode_pembayaran"
+                                    id="methodDebt"
+                                    value="Utang"
+                                    {{ $initialMethod === 'Utang' ? 'checked' : '' }}
+                                >
+                                <label class="btn btn-outline-warning text-dark fw-semibold" for="methodDebt">
+                                    <i class="bi bi-journal-text me-1"></i> Utang / Kasbon
+                                </label>
+                            </div>
+                        </div>
+
+                        {{-- Bagian Pembayaran Tunai --}}
+                        <div id="cashPaymentSection" class="{{ $initialMethod === 'Tunai' ? '' : 'd-none' }}">
+                            <div class="mb-2">
+                                <label for="uang_dibayar" class="form-label fw-semibold small">Uang Diterima (Tunai) <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <span class="input-group-text">Rp</span>
+                                    <input
+                                        type="number"
+                                        class="form-control fw-bold @error('uang_dibayar') is-invalid @enderror"
+                                        id="uang_dibayar"
+                                        name="uang_dibayar"
+                                        value="{{ old('uang_dibayar', 0) }}"
+                                        min="0"
+                                        step="any"
+                                        placeholder="0"
+                                    >
+                                    @error('uang_dibayar')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap gap-1 mb-3">
+                                <button type="button" class="btn btn-outline-secondary btn-sm quick-cash-btn" data-mode="exact">Uang Pas</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm quick-cash-btn" data-amount="10000">10rb</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm quick-cash-btn" data-amount="20000">20rb</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm quick-cash-btn" data-amount="50000">50rb</button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm quick-cash-btn" data-amount="100000">100rb</button>
+                            </div>
+
+                            <div class="bg-light border rounded-3 p-3 mb-3 d-flex justify-content-between align-items-center">
+                                <span class="small fw-semibold text-muted">Kembalian</span>
+                                <span class="fs-5 fw-bold text-success" id="changeDisplay">Rp 0</span>
+                            </div>
+                        </div>
+
+                        {{-- Peringatan Otomatis Saat Kasbon Dipilih --}}
+                        <div id="debtNoticeSection" class="alert alert-warning border-0 small rounded-3 mb-3 {{ $initialMethod === 'Utang' ? '' : 'd-none' }}">
+                            <i class="bi bi-info-circle-fill me-1"></i>
+                            Transaksi ini akan tercatat sebagai <strong>Utang / Kasbon</strong> dan otomatis masuk daftar utang pelanggan.
+                        </div>
+
+                        {{-- Data Pelanggan untuk Transaksi Utang --}}
+                        <div id="pelangganSection" class="{{ $initialMethod === 'Utang' ? '' : 'd-none' }}">
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold small d-block">Data Pelanggan <span class="text-danger">*</span></label>
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input tipe-pelanggan"
+                                           type="radio"
+                                           name="tipe_pelanggan"
+                                           id="tipeLama"
+                                           value="lama"
+                                           {{ $tipePelanggan === 'lama' ? 'checked' : '' }}>
+                                    <label class="form-check-label small" for="tipeLama">Pelanggan Terdaftar</label>
+                                </div>
+                                <div class="form-check form-check-inline">
+                                    <input class="form-check-input tipe-pelanggan"
+                                           type="radio"
+                                           name="tipe_pelanggan"
+                                           id="tipeBaru"
+                                           value="baru"
+                                           {{ $tipePelanggan === 'baru' ? 'checked' : '' }}>
+                                    <label class="form-check-label small" for="tipeBaru">Pelanggan Baru</label>
+                                </div>
+                            </div>
+
+                            <div id="boxPelangganLama" class="mb-3 {{ $tipePelanggan === 'baru' ? 'd-none' : '' }}">
+                                <label for="id_pelanggan" class="form-label fw-semibold small">Pilih Pelanggan</label>
+                                <select name="id_pelanggan" id="id_pelanggan" class="form-select form-select-sm @error('id_pelanggan') is-invalid @enderror">
+                                    <option value="">-- Pilih Pelanggan --</option>
+                                    @foreach ($pelangganList as $pelanggan)
+                                        <option value="{{ $pelanggan->id_pelanggan }}"
+                                            {{ (string) old('id_pelanggan') === (string) $pelanggan->id_pelanggan ? 'selected' : '' }}>
+                                            {{ $pelanggan->nama_pelanggan }}
+                                            @if ($pelanggan->nomor_telepon)
+                                                ({{ $pelanggan->nomor_telepon }})
+                                            @endif
+                                        </option>
+                                    @endforeach
+                                </select>
+                                @error('id_pelanggan')
+                                    <div class="invalid-feedback d-block">{{ $message }}</div>
+                                @enderror
+                            </div>
+
+                            <div id="boxPelangganBaru" class="border rounded-3 p-3 bg-light mb-3 {{ $tipePelanggan === 'baru' ? '' : 'd-none' }}">
+                                <div class="mb-2">
+                                    <label for="nama_pelanggan_baru" class="form-label fw-semibold small mb-1">
+                                        Nama Pelanggan Baru <span class="text-danger">*</span>
+                                    </label>
+                                    <input type="text"
+                                           name="nama_pelanggan_baru"
+                                           id="nama_pelanggan_baru"
+                                           class="form-control form-control-sm @error('nama_pelanggan_baru') is-invalid @enderror"
+                                           value="{{ old('nama_pelanggan_baru') }}"
+                                           placeholder="Contoh: Bu Siti">
+                                    @error('nama_pelanggan_baru')
+                                        <div class="invalid-feedback">{{ $message }}</div>
+                                    @enderror
+                                </div>
+                                <div class="mb-2">
+                                    <label for="nomor_telepon_baru" class="form-label fw-semibold small mb-1">Nomor Telepon / HP</label>
+                                    <input type="text"
+                                           name="nomor_telepon_baru"
+                                           id="nomor_telepon_baru"
+                                           class="form-control form-control-sm"
+                                           value="{{ old('nomor_telepon_baru') }}"
+                                           placeholder="Opsional">
+                                </div>
+                                <div>
+                                    <label for="alamat_baru" class="form-label fw-semibold small mb-1">Alamat</label>
+                                    <textarea name="alamat_baru"
+                                              id="alamat_baru"
+                                              rows="2"
+                                              class="form-control form-control-sm"
+                                              placeholder="Opsional">{{ old('alamat_baru') }}</textarea>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100 py-2 fw-bold" {{ $produkList->isEmpty() ? 'disabled' : '' }}>
+                            <i class="bi bi-check2-circle me-1"></i> Proses &amp; Simpan Transaksi
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    {{-- Template Baris Item Baru untuk JavaScript --}}
+    <template id="itemRowTemplate">
+        <tr class="item-row">
+            <td class="ps-4">
+                <select class="form-select form-select-sm product-select" name="items[__INDEX__][id_produk]" required>
+                    <option value="">-- Pilih Produk --</option>
+                    @foreach ($produkList as $produk)
+                        <option
+                            value="{{ $produk->id_produk }}"
+                            data-price="{{ (float) $produk->harga_jual }}"
+                            data-stock="{{ (int) $produk->stok_saat_ini }}"
+                            data-unit="{{ $produk->satuan }}"
+                        >
+                            {{ $produk->nama_produk }} (Stok: {{ $produk->stok_saat_ini }} {{ $produk->satuan }})
+                        </option>
+                    @endforeach
+                </select>
+                <small class="text-muted stock-hint d-block mt-1"></small>
+            </td>
+            <td class="text-end small text-muted unit-price-display">Rp 0</td>
+            <td>
+                <div class="input-group input-group-sm">
+                    <input
+                        type="number"
+                        class="form-control text-center qty-input"
+                        name="items[__INDEX__][jumlah]"
+                        value="1"
+                        min="1"
+                        step="1"
+                        required
+                    >
+                    <span class="input-group-text unit-label">pcs</span>
+                </div>
+            </td>
+            <td class="text-end fw-semibold text-dark subtotal-display">Rp 0</td>
+            <td class="text-center pe-3">
+                <button type="button" class="btn btn-outline-danger btn-sm remove-row-btn" title="Hapus Baris">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </td>
+        </tr>
+    </template>
 @endsection
 
 @push('scripts')
 <script>
-document.addEventListener('DOMContentLoaded', function () {
-    const keranjangBody = document.getElementById('keranjangBody');
-    const btnTambahBaris = document.getElementById('btnTambahBaris');
-    const teksTotalBayar = document.getElementById('teksTotalBayar');
-    const metodeSelect = document.getElementById('metode_pembayaran');
-    const panelTunai = document.getElementById('panelTunai');
-    const panelUtang = document.getElementById('panelUtai');
-    const inputUangDibayar = document.getElementById('uang_dibayar');
-    const teksKembalian = document.getElementById('teksKembalian');
-    const boxPelangganLama = document.getElementById('boxPelangganLama');
-    const boxPelangganBaru = document.getElementById('boxPelangganBaru');
+    document.addEventListener('DOMContentLoaded', function () {
+        const itemsBody = document.getElementById('itemsBody');
+        const addItemBtn = document.getElementById('addItemBtn');
+        const rowTemplate = document.getElementById('itemRowTemplate').innerHTML;
 
-    if (!keranjangBody) return;
+        const grandTotalTop = document.getElementById('grandTotalTop');
+        const grandTotalCard = document.getElementById('grandTotalCard');
+        const totalItemsCount = document.getElementById('totalItemsCount');
 
-    let nomorBaris = keranjangBody.querySelectorAll('.baris-item').length;
+        const methodCash = document.getElementById('methodCash');
+        const methodDebt = document.getElementById('methodDebt');
+        const cashPaymentSection = document.getElementById('cashPaymentSection');
+        const debtNoticeSection = document.getElementById('debtNoticeSection');
+        const pelangganSection = document.getElementById('pelangganSection');
+        const uangDibayarInput = document.getElementById('uang_dibayar');
+        const changeDisplay = document.getElementById('changeDisplay');
+        const boxPelangganLama = document.getElementById('boxPelangganLama');
+        const boxPelangganBaru = document.getElementById('boxPelangganBaru');
 
-    function formatRupiah(angka) {
-        const nilai = Number.isFinite(angka) ? angka : 0;
-        return 'Rp ' + Math.round(nilai).toLocaleString('id-ID');
-    }
+        let rowCounter = itemsBody.querySelectorAll('.item-row').length;
+        let currentGrandTotal = 0;
 
-    function hitungUlangSemua() {
-        let total = 0;
+        function formatRupiah(amount) {
+            return 'Rp ' + new Intl.NumberFormat('id-ID').format(Math.round(amount || 0));
+        }
 
-        keranjangBody.querySelectorAll('.baris-item').forEach(function (baris) {
-            const selectProduk = baris.querySelector('.pilih-produk');
-            const inputJumlah = baris.querySelector('.input-jumlah');
-            const teksHarga = baris.querySelector('.teks-harga-satuan');
-            const teksSubtotal = baris.querySelector('.teks-subtotal');
-            const infoStok = baris.querySelector('.info-stok');
+        function recalculateAll() {
+            const rows = itemsBody.querySelectorAll('.item-row');
+            let grandTotal = 0;
+            let activeItemTypes = 0;
 
-            const opsi = selectProduk.options[selectProduk.selectedIndex];
-            const harga = parseFloat(opsi ? opsi.getAttribute('data-harga') : 0) || 0;
-            const stok = parseInt(opsi ? opsi.getAttribute('data-stok') : 0, 10) || 0;
-            const satuan = opsi ? (opsi.getAttribute('data-satuan') || '') : '';
-            const jumlah = Math.max(0, parseInt(inputJumlah.value, 10) || 0);
+            rows.forEach(function (row) {
+                const select = row.querySelector('.product-select');
+                const qtyInput = row.querySelector('.qty-input');
+                const unitPriceDisplay = row.querySelector('.unit-price-display');
+                const subtotalDisplay = row.querySelector('.subtotal-display');
+                const unitLabel = row.querySelector('.unit-label');
+                const stockHint = row.querySelector('.stock-hint');
 
-            if (opsi && opsi.value !== '') {
-                inputJumlah.setAttribute('max', stok > 0 ? stok : 1);
-                if (jumlah > stok) {
-                    infoStok.className = 'text-danger fw-semibold info-stok d-block mt-1';
-                    infoStok.textContent = 'Melebihi stok tersedia (' + stok + ' ' + satuan + ')';
-                } else {
-                    infoStok.className = 'text-muted info-stok d-block mt-1';
-                    infoStok.textContent = 'Stok tersedia: ' + stok + ' ' + satuan;
+                const option = select.options[select.selectedIndex];
+                if (!option || !option.value) {
+                    unitPriceDisplay.textContent = 'Rp 0';
+                    subtotalDisplay.textContent = 'Rp 0';
+                    unitLabel.textContent = 'pcs';
+                    stockHint.textContent = '';
+                    return;
                 }
-            } else {
-                infoStok.textContent = '';
+
+                activeItemTypes++;
+                const price = parseFloat(option.dataset.price) || 0;
+                const stock = parseInt(option.dataset.stock, 10) || 0;
+                const unit = option.dataset.unit || 'pcs';
+                const qty = parseInt(qtyInput.value, 10) || 0;
+                const subtotal = price * qty;
+
+                unitLabel.textContent = unit;
+                unitPriceDisplay.textContent = formatRupiah(price);
+                subtotalDisplay.textContent = formatRupiah(subtotal);
+
+                if (qty > stock) {
+                    stockHint.className = 'text-danger fw-semibold stock-hint d-block mt-1';
+                    stockHint.textContent = 'Melebihi stok tersedia (' + stock + ' ' + unit + ')!';
+                } else {
+                    stockHint.className = 'text-muted stock-hint d-block mt-1';
+                    stockHint.textContent = 'Sisa stok: ' + stock + ' ' + unit;
+                }
+
+                grandTotal += subtotal;
+            });
+
+            currentGrandTotal = grandTotal;
+            totalItemsCount.textContent = activeItemTypes;
+            grandTotalTop.textContent = formatRupiah(grandTotal);
+            grandTotalCard.textContent = formatRupiah(grandTotal);
+
+            updateChange();
+            updateRemoveButtons();
+        }
+
+        function updateChange() {
+            const paid = parseFloat(uangDibayarInput.value) || 0;
+            const diff = paid - currentGrandTotal;
+
+            if (paid === 0 && currentGrandTotal === 0) {
+                changeDisplay.textContent = 'Rp 0';
+                changeDisplay.className = 'fs-5 fw-bold text-success';
+                return;
             }
 
-            const subtotal = harga * jumlah;
-            total += subtotal;
+            if (diff < 0) {
+                changeDisplay.textContent = 'Kurang ' + formatRupiah(Math.abs(diff));
+                changeDisplay.className = 'fs-6 fw-bold text-danger';
+            } else {
+                changeDisplay.textContent = formatRupiah(diff);
+                changeDisplay.className = 'fs-5 fw-bold text-success';
+            }
+        }
 
-            teksHarga.textContent = formatRupiah(harga);
-            teksSubtotal.textContent = formatRupiah(subtotal);
+        function updateRemoveButtons() {
+            const buttons = itemsBody.querySelectorAll('.remove-row-btn');
+            buttons.forEach(function (btn) {
+                btn.disabled = buttons.length <= 1;
+            });
+        }
+
+        function togglePaymentMethod() {
+            const debtSelected = methodDebt && methodDebt.checked;
+
+            cashPaymentSection.classList.toggle('d-none', debtSelected);
+            debtNoticeSection.classList.toggle('d-none', !debtSelected);
+            if (pelangganSection) {
+                pelangganSection.classList.toggle('d-none', !debtSelected);
+            }
+
+            updateChange();
+        }
+
+        function toggleTipePelanggan() {
+            const radioBaru = document.getElementById('tipeBaru');
+            if (!boxPelangganLama || !boxPelangganBaru || !radioBaru) return;
+
+            boxPelangganLama.classList.toggle('d-none', radioBaru.checked);
+            boxPelangganBaru.classList.toggle('d-none', !radioBaru.checked);
+        }
+
+        if (addItemBtn) {
+            addItemBtn.addEventListener('click', function () {
+                const html = rowTemplate.replace(/__INDEX__/g, rowCounter++);
+                itemsBody.insertAdjacentHTML('beforeend', html);
+                recalculateAll();
+            });
+        }
+
+        itemsBody.addEventListener('change', function (e) {
+            if (e.target.classList.contains('product-select')) {
+                recalculateAll();
+            }
         });
 
-        teksTotalBayar.textContent = formatRupiah(total);
+        itemsBody.addEventListener('input', function (e) {
+            if (e.target.classList.contains('qty-input')) {
+                recalculateAll();
+            }
+        });
 
-        const uangBayar = parseFloat(inputUangDibayar ? inputUangDibayar.value : 0) || 0;
-        const selisih = uangBayar - total;
-        if (teksKembalian) {
-            teksKembalian.textContent = formatRupiah(selisih > 0 ? selisih : 0);
-            teksKembalian.className = selisih < 0 && uangBayar > 0
-                ? 'fs-5 fw-bold text-danger'
-                : 'fs-5 fw-bold text-primary';
+        itemsBody.addEventListener('click', function (e) {
+            const removeBtn = e.target.closest('.remove-row-btn');
+            if (removeBtn && !removeBtn.disabled) {
+                removeBtn.closest('.item-row').remove();
+                recalculateAll();
+            }
+        });
+
+        if (uangDibayarInput) {
+            uangDibayarInput.addEventListener('input', updateChange);
         }
-    }
 
-    function sinkronkanMetodePembayaran() {
-        if (!metodeSelect) return;
+        document.querySelectorAll('.quick-cash-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                if (btn.dataset.mode === 'exact') {
+                    uangDibayarInput.value = Math.round(currentGrandTotal);
+                } else {
+                    uangDibayarInput.value = btn.dataset.amount;
+                }
+                updateChange();
+            });
+        });
 
-        if (metodeSelect.value === 'Utang') {
-            panelTunai.classList.add('d-none');
-            panelUtang.classList.remove('d-none');
-        } else {
-            panelTunai.classList.remove('d-none');
-            panelUtang.classList.add('d-none');
-        }
-        sinkronkanTipePelanggan();
-        hitungUlangSemua();
-    }
+        if (methodCash) methodCash.addEventListener('change', togglePaymentMethod);
+        if (methodDebt) methodDebt.addEventListener('change', togglePaymentMethod);
 
-    function sinkronkanTipePelanggan() {
-        const radioBaru = document.getElementById('tipeBaru');
-        if (!boxPelangganLama || !boxPelangganBaru || !radioBaru) return;
+        document.querySelectorAll('.tipe-pelanggan').forEach(function (radio) {
+            radio.addEventListener('change', toggleTipePelanggan);
+        });
 
-        if (radioBaru.checked) {
-            boxPelangganLama.classList.add('d-none');
-            boxPelangganBaru.classList.remove('d-none');
-        } else {
-            boxPelangganLama.classList.remove('d-none');
-            boxPelangganBaru.classList.add('d-none');
-        }
-    }
-
-    function tambahBarisBaru() {
-        const barisPertama = keranjangBody.querySelector('.baris-item');
-        if (!barisPertama) return;
-
-        const klon = barisPertama.cloneNode(true);
-        const idx = nomorBaris++;
-
-        const selectProduk = klon.querySelector('.pilih-produk');
-        const inputJumlah = klon.querySelector('.input-jumlah');
-        const infoStok = klon.querySelector('.info-stok');
-
-        selectProduk.name = 'items[' + idx + '][id_produk]';
-        selectProduk.value = '';
-        selectProduk.classList.remove('is-invalid');
-
-        inputJumlah.name = 'items[' + idx + '][jumlah]';
-        inputJumlah.value = 1;
-        inputJumlah.removeAttribute('max');
-        inputJumlah.classList.remove('is-invalid');
-
-        if (infoStok) infoStok.textContent = '';
-
-        keranjangBody.appendChild(klon);
-        hitungUlangSemua();
-    }
-
-    btnTambahBaris.addEventListener('click', tambahBarisBaru);
-
-    keranjangBody.addEventListener('change', function (e) {
-        if (e.target.classList.contains('pilih-produk') || e.target.classList.contains('input-jumlah')) {
-            hitungUlangSemua();
-        }
+        togglePaymentMethod();
+        toggleTipePelanggan();
+        recalculateAll();
     });
-
-    keranjangBody.addEventListener('input', function (e) {
-        if (e.target.classList.contains('input-jumlah')) {
-            hitungUlangSemua();
-        }
-    });
-
-    keranjangBody.addEventListener('click', function (e) {
-        const tombolHapus = e.target.closest('.btn-hapus-baris');
-        if (!tombolHapus) return;
-
-        const semuaBaris = keranjangBody.querySelectorAll('.baris-item');
-        if (semuaBaris.length <= 1) {
-            alert('Minimal harus ada 1 baris item pada keranjang transaksi.');
-            return;
-        }
-
-        tombolHapus.closest('.baris-item').remove();
-        hitungUlangSemua();
-    });
-
-    if (metodeSelect) {
-        metodeSelect.addEventListener('change', sinkronkanMetodePembayaran);
-    }
-    if (inputUangDibayar) {
-        inputUangDibayar.addEventListener('input', hitungUlangSemua);
-    }
-    document.querySelectorAll('.tipe-pelanggan').forEach(function (radio) {
-        radio.addEventListener('change', sinkronkanTipePelanggan);
-    });
-
-    sinkronkanMetodePembayaran();
-});
 </script>
 @endpush

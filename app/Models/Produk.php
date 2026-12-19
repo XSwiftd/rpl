@@ -51,6 +51,16 @@ class Produk extends Model
         return $this->stok_saat_ini <= $this->stok_minimum;
     }
 
+    public function isOutOfStock(): bool
+    {
+        return $this->stok_saat_ini <= 0;
+    }
+
+    public function stockDeficit(): int
+    {
+        return max(0, (int) $this->stok_minimum - (int) $this->stok_saat_ini);
+    }
+
     public function toko()
     {
         return $this->belongsTo(Toko::class, 'id_toko', 'id_toko');

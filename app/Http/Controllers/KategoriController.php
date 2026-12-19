@@ -14,16 +14,21 @@ class KategoriController extends Controller
         return (int) Auth::user()->id_toko;
     }
 
-    public function index()
+    public function index(Request $request)
     {
         $idToko = $this->idTokoAktif();
+        $search = $request->input('search');
 
         $kategoriList = Kategori::milikToko($idToko)
             ->withCount('produk')
+            ->when($search, function ($query, $search) {
+                $query->where('nama_kategori', 'like', "%{$search}%");
+            })
             ->orderBy('nama_kategori')
-            ->paginate(10);
+            ->paginate(10)
+            ->withQueryString();
 
-        return view('kategori.index', compact('kategoriList'));
+        return view('kategori.index', compact('kategoriList', 'search'));
     }
 
     public function create()

@@ -9,11 +9,14 @@ use App\Http\Controllers\TransaksiController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
+// Halaman perkenalan. Pengguna yang sudah masuk langsung ke dasbor.
 Route::get('/', function () {
-    return Auth::check()
-        ? redirect()->route('dashboard')
-        : redirect()->route('login');
-});
+    if (Auth::check()) {
+        return redirect()->route('dashboard');
+    }
+
+    return view('landing.index');
+})->name('home');
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');

@@ -3,247 +3,216 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>@yield('title', 'Dashboard') - WarungKu</title>
-    <!-- Bootstrap 5 CSS & Bootstrap Icons -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>@yield('title', 'Dashboard') — WarungKu</title>
+    <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
+    @vite(['resources/css/app.css', 'resources/js/app.js'])
     <style>
-        body {
-            background-color: #f4f6f9;
-            font-size: 0.95rem;
-        }
-        .sidebar-wrapper {
-            width: 260px;
-            min-height: 100vh;
-            background-color: #145338;
-            color: #ffffff;
-        }
-        .sidebar-brand {
-            padding: 1.25rem 1.25rem;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.15);
-        }
-        .sidebar-heading {
-            font-size: 0.72rem;
-            text-transform: uppercase;
-            letter-spacing: 0.08rem;
-            color: rgba(255, 255, 255, 0.6);
-            padding: 1rem 1.25rem 0.35rem;
-            font-weight: 600;
+        @media (min-width: 992px) {
+            .sidebar-wrapper {
+                width: 260px;
+                height: 100vh;
+                position: fixed;
+                top: 0;
+                left: 0;
+                z-index: 1030;
+                overflow-y: auto;
+            }
+            .sidebar-wrapper .offcanvas-body {
+                flex-grow: 1 !important;
+            }
+            .main-wrapper {
+                margin-left: 260px;
+            }
         }
         .sidebar-nav .nav-link {
-            color: rgba(255, 255, 255, 0.85);
-            padding: 0.65rem 1.25rem;
-            border-radius: 0.375rem;
-            margin: 0.15rem 0.75rem;
+            color: #495057;
+            border-radius: 0.5rem;
+            padding: 0.5rem 0.85rem;
+            font-weight: 500;
             display: flex;
             align-items: center;
             gap: 0.65rem;
             transition: all 0.15s ease-in-out;
         }
         .sidebar-nav .nav-link:hover {
-            background-color: rgba(255, 255, 255, 0.12);
-            color: #ffffff;
+            background-color: #f1f5f9;
+            color: #0d6efd;
         }
         .sidebar-nav .nav-link.active {
-            background-color: #198754;
+            background-color: #0d6efd;
             color: #ffffff;
-            font-weight: 600;
-            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
         }
-        .sidebar-nav .nav-link.disabled {
-            color: rgba(255, 255, 255, 0.45);
+        .sidebar-nav .nav-link.disabled-link {
+            color: #adb5bd;
             cursor: not-allowed;
         }
-        .main-content-wrapper {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-            min-height: 100vh;
-        }
-        .top-navbar {
-            background-color: #ffffff;
-            border-bottom: 1px solid #dee2e6;
-        }
-        .table th {
-            font-weight: 600;
-            background-color: #f8f9fa;
-            white-space: nowrap;
-        }
     </style>
-    @stack('styles')
 </head>
-<body>
-    <div class="d-flex">
-        <!-- Sidebar Desktop (Tampil pada layar >= lg) -->
-        <aside class="sidebar-wrapper d-none d-lg-flex flex-column flex-shrink-0">
-            <div class="sidebar-brand">
-                <div class="fs-5 fw-bold text-white">
-                    <i class="bi bi-shop me-2"></i>WarungKu
-                </div>
-                <small class="text-white-50 d-block mt-1">
-                    {{ Auth::user()->nama_toko ?? 'Nama Toko Anda' }}
-                </small>
+<body class="bg-light">
+
+    {{-- Navbar Khusus Layar Ponsel / Tablet --}}
+    <nav class="navbar navbar-light bg-white border-bottom d-lg-none sticky-top px-3">
+        <div class="d-flex align-items-center gap-2">
+            <button class="btn btn-outline-secondary btn-sm" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebarMenu" aria-controls="sidebarMenu">
+                <i class="bi bi-list fs-5"></i>
+            </button>
+            <img src="{{ asset('images/warungku-logo.png') }}" alt="WarungKu" class="app-logo">
+        </div>
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle text-truncate" style="max-width: 160px;">
+            {{ auth()->user()->nama_toko ?? 'WarungKu' }}
+        </span>
+    </nav>
+
+    {{-- Sidebar Navigasi Utama (Desktop & Offcanvas Mobile) --}}
+    <aside class="offcanvas-lg offcanvas-start bg-white border-end sidebar-wrapper d-flex flex-column" tabindex="-1" id="sidebarMenu" aria-labelledby="sidebarMenuLabel">
+        <div class="offcanvas-header border-bottom d-lg-none">
+            <h5 class="offcanvas-title" id="sidebarMenuLabel">
+                <img src="{{ asset('images/warungku-logo.png') }}" alt="WarungKu" class="app-logo">
+            </h5>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#sidebarMenu" aria-label="Tutup"></button>
+        </div>
+
+        {{-- Identitas Aplikasi & Nama Toko Aktif --}}
+        <div class="p-3 border-bottom d-none d-lg-block">
+            <div class="mb-2">
+                <img src="{{ asset('images/warungku-logo.png') }}" alt="WarungKu" class="app-logo-lg">
+                <small class="text-muted d-block mt-1" style="font-size: 0.75rem;">Sistem Kasir &amp; Stok</small>
             </div>
+            <div class="bg-light rounded-3 p-2 border mt-2">
+                <small class="text-muted d-block" style="font-size: 0.7rem;">TOKO AKTIF</small>
+                <div class="fw-semibold text-dark small text-truncate" title="{{ auth()->user()->nama_toko ?? 'WarungKu' }}">
+                    {{ auth()->user()->nama_toko ?? 'WarungKu' }}
+                </div>
+            </div>
+        </div>
 
-            <nav class="sidebar-nav nav flex-column mt-2">
-                <div class="sidebar-heading">Menu Utama</div>
+        {{-- Daftar Menu Utama --}}
+        <div class="offcanvas-body flex-column justify-content-between p-3">
+            <ul class="nav flex-column gap-1 sidebar-nav">
+                <li class="nav-item">
+                    <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" href="{{ route('dashboard') }}">
+                        <i class="bi bi-speedometer2"></i>
+                        <span>Dashboard</span>
+                    </a>
+                </li>
 
-                <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}"
-                   href="{{ Route::has('dashboard') ? route('dashboard') : '#' }}">
-                    <i class="bi bi-speedometer2"></i>
-                    <span>Dashboard</span>
-                </a>
-
-                <a class="nav-link {{ request()->routeIs('kategori.*') ? 'active' : '' }}"
-                   href="{{ Route::has('kategori.index') ? route('kategori.index') : '#' }}">
-                    <i class="bi bi-tags"></i>
-                    <span>Kategori</span>
-                </a>
-
-                <a class="nav-link {{ request()->routeIs('produk.*') ? 'active' : '' }}"
-                   href="{{ Route::has('produk.index') ? route('produk.index') : '#' }}">
-                    <i class="bi bi-box-seam"></i>
-                    <span>Produk</span>
-                </a>
-
-                <a class="nav-link {{ request()->routeIs('transaksi.create') ? 'active' : '' }}"
-                   href="{{ Route::has('transaksi.create') ? route('transaksi.create') : '#' }}">
-                    <i class="bi bi-cart-plus"></i>
-                    <span>Transaksi</span>
-                </a>
-
-                <a class="nav-link {{ request()->routeIs('transaksi.index') || request()->routeIs('transaksi.show') ? 'active' : '' }}"
-                   href="{{ Route::has('transaksi.index') ? route('transaksi.index') : '#' }}">
-                    <i class="bi bi-receipt"></i>
-                    <span>Riwayat Transaksi</span>
-                </a>
-
-               <a class="nav-link d-flex justify-content-between align-items-center {{ request()->routeIs('stok-menipis.*') ? 'active' : '' }}"
-                   href="{{ Route::has('stok-menipis.index') ? route('stok-menipis.index') : '#' }}">
-                    <span class="d-flex align-items-center gap-2">
+                <li class="nav-item mt-2">
+                    <small class="text-uppercase text-muted fw-bold px-2" style="font-size: 0.7rem;">Master &amp; Persediaan</small>
+                </li>
+                <li class="nav-item">
+                    @php $hasProducts = Route::has('produk.index'); @endphp
+                    <a class="nav-link {{ request()->routeIs('produk.*') ? 'active' : ($hasProducts ? '' : 'disabled-link') }}"
+                       href="{{ $hasProducts ? route('produk.index') : '#' }}">
+                        <i class="bi bi-box-seam"></i>
+                        <span>Produk</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    @php $hasCategories = Route::has('kategori.index'); @endphp
+                    <a class="nav-link {{ request()->routeIs('kategori.*') ? 'active' : ($hasCategories ? '' : 'disabled-link') }}"
+                       href="{{ $hasCategories ? route('kategori.index') : '#' }}">
+                        <i class="bi bi-tags"></i>
+                        <span>Kategori</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    @php $hasLowStock = Route::has('stok-menipis.index'); @endphp
+                    <a class="nav-link {{ request()->routeIs('stok-menipis.*') ? 'active' : ($hasLowStock ? '' : 'disabled-link') }}"
+                       href="{{ $hasLowStock ? route('stok-menipis.index') : '#' }}">
                         <i class="bi bi-exclamation-triangle"></i>
                         <span>Stok Menipis</span>
-                    </span>
-                    @if (($jumlahStokMenipisSidebar ?? 0) > 0)
-                        <span class="badge rounded-pill bg-danger">{{ $jumlahStokMenipisSidebar }}</span>
-                    @endif
-                </a>
+                        @if (($jumlahStokMenipisSidebar ?? 0) > 0)
+                            <span class="badge rounded-pill {{ request()->routeIs('stok-menipis.*') ? 'bg-white text-danger' : 'bg-danger' }} ms-auto">
+                                {{ $jumlahStokMenipisSidebar }}
+                            </span>
+                        @endif
+                    </a>
+                </li>
 
-                <div class="sidebar-heading mt-2">Tahap Lanjutan</div>
+                <li class="nav-item mt-2">
+                    <small class="text-uppercase text-muted fw-bold px-2" style="font-size: 0.7rem;">Operasional</small>
+                </li>
+                <li class="nav-item">
+                    @php $hasTransactionCreate = Route::has('transaksi.create'); @endphp
+                    <a class="nav-link {{ request()->routeIs('transaksi.create') ? 'active' : ($hasTransactionCreate ? '' : 'disabled-link') }}"
+                       href="{{ $hasTransactionCreate ? route('transaksi.create') : '#' }}">
+                        <i class="bi bi-cart-check"></i>
+                        <span>Transaksi</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    @php $hasTransactions = Route::has('transaksi.index'); @endphp
+                    <a class="nav-link {{ request()->routeIs('transaksi.index') || request()->routeIs('transaksi.show') ? 'active' : ($hasTransactions ? '' : 'disabled-link') }}"
+                       href="{{ $hasTransactions ? route('transaksi.index') : '#' }}">
+                        <i class="bi bi-receipt"></i>
+                        <span>Riwayat Transaksi</span>
+                    </a>
+                </li>
+            </ul>
 
-                <span class="nav-link disabled">
-                    <i class="bi bi-box-arrow-in-down"></i>
-                    <span>Barang Masuk</span>
-                </span>
-                <span class="nav-link disabled">
-                    <i class="bi bi-journal-text"></i>
-                    <span>Utang Pelanggan</span>
-                </span>
-                <span class="nav-link disabled">
-                    <i class="bi bi-bar-chart-line"></i>
-                    <span>Laporan</span>
-                </span>
-                <span class="nav-link disabled">
-                    <i class="bi bi-arrow-repeat"></i>
-                    <span>Rekomendasi Restock</span>
-                </span>
-            </nav>
-        </aside>
-
-        <!-- Offcanvas Sidebar Mobile (Tampil saat tombol menu ditekan di HP/Tablet) -->
-        <div class="offcanvas offcanvas-start text-white" tabindex="-1" id="mobileSidebar"
-             style="background-color: #145338; width: 260px;">
-            <div class="offcanvas-header border-bottom border-secondary">
-                <div>
-                    <h5 class="offcanvas-title fw-bold mb-0">
-                        <i class="bi bi-shop me-2"></i>WarungKu
-                    </h5>
-                    <small class="text-white-50">{{ Auth::user()->nama_toko ?? 'Nama Toko Anda' }}</small>
-                </div>
-                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Tutup"></button>
-            </div>
-            <div class="offcanvas-body p-0">
-                <nav class="sidebar-nav nav flex-column mt-2">
-                    <div class="sidebar-heading">Menu Utama</div>
-                    <a class="nav-link {{ request()->routeIs('dashboard') ? 'active' : '' }}"
-                       href="{{ Route::has('dashboard') ? route('dashboard') : '#' }}">
-                        <i class="bi bi-speedometer2"></i><span>Dashboard</span>
-                    </a>
-                    <a class="nav-link {{ request()->routeIs('kategori.*') ? 'active' : '' }}"
-                       href="{{ Route::has('kategori.index') ? route('kategori.index') : '#' }}">
-                        <i class="bi bi-tags"></i><span>Kategori</span>
-                    </a>
-                    <a class="nav-link {{ request()->routeIs('produk.*') ? 'active' : '' }}"
-                       href="{{ Route::has('produk.index') ? route('produk.index') : '#' }}">
-                        <i class="bi bi-box-seam"></i><span>Produk</span>
-                    </a>
-                    <a class="nav-link {{ request()->routeIs('transaksi.create') ? 'active' : '' }}"
-                       href="{{ Route::has('transaksi.create') ? route('transaksi.create') : '#' }}">
-                        <i class="bi bi-cart-plus"></i><span>Transaksi</span>
-                    </a>
-                    <a class="nav-link {{ request()->routeIs('transaksi.index') || request()->routeIs('transaksi.show') ? 'active' : '' }}"
-                       href="{{ Route::has('transaksi.index') ? route('transaksi.index') : '#' }}">
-                        <i class="bi bi-receipt"></i><span>Riwayat Transaksi</span>
-                    </a>
-                    <a class="nav-link {{ request()->routeIs('stok-menipis.*') ? 'active' : '' }}"
-                       href="{{ Route::has('stok-menipis.index') ? route('stok-menipis.index') : '#' }}">
-                        <i class="bi bi-exclamation-triangle"></i><span>Stok Menipis</span>
-                    </a>
-                </nav>
-            </div>
-        </div>
-
-        <!-- Area Konten Utama -->
-        <div class="main-content-wrapper">
-            <!-- Top Navbar -->
-            <header class="top-navbar px-3 px-md-4 py-2 d-flex align-items-center justify-content-between sticky-top shadow-sm">
-                <div class="d-flex align-items-center gap-2">
-                    <button class="btn btn-outline-success btn-sm d-lg-none" type="button"
-                            data-bs-toggle="offcanvas" data-bs-target="#mobileSidebar" aria-label="Buka Menu">
-                        <i class="bi bi-list fs-5"></i>
-                    </button>
-                    <h5 class="mb-0 fw-semibold text-dark">@yield('page_title', 'Dashboard')</h5>
-                </div>
-
-                <div class="d-flex align-items-center gap-3">
-                    <div class="text-end d-none sm-block d-sm-block">
-                        <div class="fw-semibold small text-dark">
-                            <i class="bi bi-person-circle text-success me-1"></i>
-                            {{ Auth::user()->nama_pemilik ?? 'Pemilik Toko' }}
-                        </div>
-                        <div class="text-muted" style="font-size: 0.75rem;">
-                            {{ Auth::user()->nama_toko ?? 'Mode Pratinjau' }}
-                        </div>
+            {{-- Info Pengguna & Tombol Logout --}}
+            <div class="border-top pt-3 mt-3">
+                <div class="d-flex align-items-center gap-2 mb-2 px-1">
+                    <div class="bg-secondary-subtle text-secondary rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width: 34px; height: 34px;">
+                        <i class="bi bi-person-fill"></i>
                     </div>
-
-                    @if (Route::has('logout'))
-                        <form action="{{ route('logout') }}" method="POST" class="mb-0">
-                            @csrf
-                            <button type="submit" class="btn btn-outline-danger btn-sm"
-                                    onclick="return confirm('Apakah Anda yakin ingin keluar dari aplikasi?')">
-                                <i class="bi bi-box-arrow-right me-1"></i>Keluar
-                            </button>
-                        </form>
-                    @endif
+                    <div class="overflow-hidden">
+                        <div class="fw-semibold text-dark small text-truncate">{{ auth()->user()->nama_pemilik ?? 'Pemilik Toko' }}</div>
+                        <div class="text-muted" style="font-size: 0.75rem;">{{ '@' . (auth()->user()->username ?? '') }}</div>
+                    </div>
                 </div>
-            </header>
 
-            <!-- Isi Halaman -->
-            <main class="p-3 p-md-4 flex-grow-1">
-                @include('components.alert')
-                @yield('content')
-            </main>
-
-            <!-- Footer -->
-            <footer class="bg-white border-top py-2 px-4 text-muted small d-flex justify-content-between">
-                <span>&copy; {{ date('Y') }} <strong>WarungKu</strong></span>
-                <span>Sistem Manajemen Persediaan &amp; Kasir</span>
-            </footer>
+                <form method="POST" action="{{ route('logout') }}">
+                    @csrf
+                    <button type="submit" class="btn btn-outline-danger btn-sm w-100 d-flex align-items-center justify-content-center gap-2">
+                        <i class="bi bi-box-arrow-left"></i>
+                        <span>Logout</span>
+                    </button>
+                </form>
+            </div>
         </div>
+    </aside>
+
+    {{-- Area Konten Utama --}}
+    <div class="main-wrapper min-vh-100 d-flex flex-column">
+        <header class="bg-white border-bottom px-4 py-3 d-none d-lg-flex align-items-center justify-content-between">
+            <h1 class="h5 fw-bold text-dark mb-0">@yield('page-title', 'Dashboard')</h1>
+            <span class="text-muted small">
+                <i class="bi bi-calendar3 me-1"></i> {{ now()->translatedFormat('d F Y') }}
+            </span>
+        </header>
+
+        <main class="p-3 p-md-4 flex-grow-1">
+            @if (session('success'))
+                <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
+                    <i class="bi bi-check-circle-fill me-2"></i>{{ session('success') }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+                </div>
+            @endif
+
+            @if (session('error'))
+                <div class="alert alert-danger alert-dismissible fade show shadow-sm" role="alert">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ session('error') }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+                </div>
+            @endif
+
+            @if (session('warning'))
+                <div class="alert alert-warning alert-dismissible fade show shadow-sm" role="alert">
+                    <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ session('warning') }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Tutup"></button>
+                </div>
+            @endif
+
+            @yield('content')
+        </main>
+
+        <footer class="bg-white border-top px-4 py-3 text-center text-md-start">
+            <small class="text-muted">&copy; {{ date('Y') }} WarungKu &bull; Manajemen Persediaan &amp; Kasir Warung</small>
+        </footer>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     @stack('scripts')
 </body>
 </html>

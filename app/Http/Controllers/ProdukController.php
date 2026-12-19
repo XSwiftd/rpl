@@ -27,18 +27,26 @@ class ProdukController extends Controller
     public function index(Request $request)
     {
         $idToko = $this->idTokoAktif();
-        $cari = trim((string) $request->input('cari', ''));
+        $search = trim((string) $request->input('search', $request->input('cari', '')));
+        $categoryId = $request->input('category_id');
 
         $produkList = Produk::milikToko($idToko)
             ->with('kategori')
-            ->when($cari !== '', function ($query) use ($cari) {
-                $query->where('nama_produk', 'like', '%' . $cari . '%');
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where('nama_produk', 'like', '%' . $search . '%');
+            })
+            ->when($categoryId, function ($query, $categoryId) {
+                $query->where('id_kategori', $categoryId);
             })
             ->orderBy('nama_produk')
             ->paginate(10)
             ->withQueryString();
 
-        return view('produk.index', compact('produkList', 'cari'));
+        $categories = Kategori::milikToko($idToko)
+            ->orderBy('nama_kategori')
+            ->get();
+
+        return view('produk.index', compact('produkList', 'categories', 'search', 'categoryId'));
     }
 
     public function create()
