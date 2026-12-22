@@ -10,7 +10,9 @@
         @csrf
 
         <div class="mb-3">
-            <label for="nama_pemilik" class="form-label fw-semibold small">Nama Pemilik</label>
+            <label for="nama_pemilik" class="form-label fw-semibold small">
+                Nama Pemilik <span class="text-danger">*</span>
+            </label>
             <input
                 type="text"
                 class="form-control @error('nama_pemilik') is-invalid @enderror"
@@ -27,7 +29,9 @@
         </div>
 
         <div class="mb-3">
-            <label for="nama_toko" class="form-label fw-semibold small">Nama Toko / Warung</label>
+            <label for="nama_toko" class="form-label fw-semibold small">
+                Nama Toko / Warung <span class="text-danger">*</span>
+            </label>
             <input
                 type="text"
                 class="form-control @error('nama_toko') is-invalid @enderror"
@@ -43,38 +47,49 @@
         </div>
 
         <div class="mb-3">
-            <label for="username" class="form-label fw-semibold small">Username</label>
+            <label for="username" class="form-label fw-semibold small">
+                Username <span class="text-danger">*</span>
+            </label>
             <input
                 type="text"
                 class="form-control @error('username') is-invalid @enderror"
                 id="username"
                 name="username"
                 value="{{ old('username') }}"
-                placeholder="Minimal 4 karakter (huruf/angka)"
+                placeholder="5–30 karakter (huruf kecil & angka)"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
                 required
             >
+            <div class="form-text small">Gunakan 5–30 karakter berupa huruf kecil (a–z) dan angka (0–9) tanpa spasi atau simbol.</div>
             @error('username')
                 <div class="invalid-feedback">{{ $message }}</div>
             @enderror
         </div>
 
         <div class="mb-3">
-            <label for="password" class="form-label fw-semibold small">Password</label>
+            <label for="password" class="form-label fw-semibold small">
+                Password <span class="text-danger">*</span>
+            </label>
             <input
                 type="password"
                 class="form-control @error('password') is-invalid @enderror"
                 id="password"
                 name="password"
-                placeholder="Minimal 6 karakter"
+                placeholder="Minimal 8 karakter (huruf & angka)"
                 required
             >
+            <div class="form-text small">Minimal 8 karakter dengan kombinasi huruf dan angka.</div>
             @error('password')
                 <div class="invalid-feedback">{{ $message }}</div>
             @enderror
         </div>
 
         <div class="mb-4">
-            <label for="password_confirmation" class="form-label fw-semibold small">Konfirmasi Password</label>
+            <label for="password_confirmation" class="form-label fw-semibold small">
+                Konfirmasi Password <span class="text-danger">*</span>
+            </label>
             <input
                 type="password"
                 class="form-control"

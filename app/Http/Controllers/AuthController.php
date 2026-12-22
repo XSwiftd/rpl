@@ -21,17 +21,34 @@ class AuthController extends Controller
         $validated = $request->validate([
             'nama_pemilik' => ['required', 'string', 'max:100'],
             'nama_toko' => ['required', 'string', 'max:100'],
-            'username' => ['required', 'string', 'alpha_dash', 'min:4', 'max:50', 'unique:toko,username'],
-            'password' => ['required', 'string', 'min:6', 'confirmed'],
+            'username' => [
+                'required',
+                'string',
+                'min:5',
+                'max:30',
+                'regex:/^[a-z0-9]+$/',
+                'unique:toko,username',
+            ],
+            'password' => [
+                'required',
+                'string',
+                'min:8',
+                'regex:/^(?=.*[a-zA-Z])(?=.*[0-9]).+$/',
+                'confirmed',
+            ],
         ], [
             'nama_pemilik.required' => 'Nama pemilik wajib diisi.',
+            'nama_pemilik.max' => 'Nama pemilik maksimal 100 karakter.',
             'nama_toko.required' => 'Nama toko wajib diisi.',
+            'nama_toko.max' => 'Nama toko maksimal 100 karakter.',
             'username.required' => 'Username wajib diisi.',
-            'username.alpha_dash' => 'Username hanya boleh berisi huruf, angka, tanda hubung (-), atau garis bawah (_).',
-            'username.min' => 'Username minimal 4 karakter.',
+            'username.min' => 'Username minimal 5 karakter.',
+            'username.max' => 'Username maksimal 30 karakter.',
+            'username.regex' => 'Username hanya boleh berisi huruf kecil (a-z) dan angka (0-9) tanpa spasi atau simbol.',
             'username.unique' => 'Username sudah digunakan, silakan pilih username lain.',
             'password.required' => 'Password wajib diisi.',
-            'password.min' => 'Password minimal 6 karakter.',
+            'password.min' => 'Password minimal 8 karakter.',
+            'password.regex' => 'Password harus mengandung kombinasi huruf dan angka.',
             'password.confirmed' => 'Konfirmasi password tidak cocok.',
         ]);
 
@@ -65,10 +82,8 @@ class AuthController extends Controller
             'password.required' => 'Password wajib diisi.',
         ]);
 
-        // Kunci pembatasan percobaan berdasarkan kombinasi username dan alamat IP
         $throttleKey = Str::transliterate(Str::lower($request->input('username')) . '|' . $request->ip());
 
-        // Cek apakah sudah gagal login 5 kali berturut-turut
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $detikTersisa = RateLimiter::availableIn($throttleKey);
 
@@ -78,7 +93,6 @@ class AuthController extends Controller
         }
 
         if (! Auth::attempt($credentials)) {
-            // Catat 1 kegagalan dengan masa kunci 60 detik
             RateLimiter::hit($throttleKey, 60);
             $sisaPercobaan = max(0, 5 - RateLimiter::attempts($throttleKey));
 
@@ -91,7 +105,6 @@ class AuthController extends Controller
                 ->with('error', $pesanError);
         }
 
-        // Login berhasil: bersihkan catatan gagal & perbarui session ID
         RateLimiter::clear($throttleKey);
         $request->session()->regenerate();
         $request->session()->put('last_activity', time());
